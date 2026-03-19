@@ -1,0 +1,127 @@
+# ============================================================
+# Primis-Inginium — Task Definitions
+# ============================================================
+# Tasks flow sequentially through the crew:
+# parse_requirements → create_github_issues → design_solution
+# → implement_code → review_code
+# ============================================================
+
+parse_requirements:
+  description: >
+    Analyze the following project requirements and break them down
+    into a structured hierarchy of epics, features, and tasks:
+
+    ---
+    {requirements}
+    ---
+
+    For each item, define:
+    - Title and clear description
+    - User stories (As a... I want... So that...)
+    - Acceptance criteria (Given/When/Then)
+    - Priority (P0=critical, P1=high, P2=medium, P3=low)
+    - Complexity (S=small, M=medium, L=large, XL=extra-large)
+    - Dependencies on other items
+
+    Output the result as a structured JSON array.
+  expected_output: >
+    A JSON array of epics, each containing nested features and tasks
+    with titles, descriptions, user stories, acceptance criteria,
+    priority, complexity, and dependency references.
+  agent: project_manager
+
+create_github_issues:
+  description: >
+    Using the parsed requirements structure, create GitHub issues
+    in the repository: {repo}
+
+    Steps:
+    1. Create one Epic issue per epic (label: 'epic')
+    2. Create Feature issues linked as sub-issues to their epic (label: 'feature')
+    3. Create atomic Task issues linked to features (labels: 'task', 'agent:ready')
+    4. Set priority labels on all issues (P0, P1, P2, P3)
+    5. Add all issues to the GitHub Project board
+    6. Log all created issues to the Omniscient Database
+
+    Ensure every task issue is small enough for one agent session.
+  expected_output: >
+    A summary table of all created issues: number, title, type
+    (epic/feature/task), priority, and URL. Confirmation that all
+    issues were added to the project board and logged to the DB.
+  agent: project_manager
+  context:
+    - parse_requirements
+
+design_solution:
+  description: >
+    Design a technical solution for the following task:
+
+    Issue: {issue_title}
+    Description: {issue_description}
+    Acceptance Criteria: {acceptance_criteria}
+    Repository: {repo}
+
+    Produce an implementation blueprint covering:
+    - Files to create or modify (with paths)
+    - API contracts and data models
+    - Key algorithms or logic
+    - Error handling strategy
+    - Testing strategy (unit, integration, e2e)
+    - Integration considerations and dependencies
+  expected_output: >
+    A detailed implementation blueprint in markdown that a developer
+    agent can follow to implement the feature without ambiguity.
+  agent: software_architect
+
+implement_code:
+  description: >
+    Implement the following task according to the blueprint:
+
+    Issue: {issue_title} (#{issue_number})
+    Blueprint:
+    {blueprint}
+
+    Repository: {repo}
+    Branch: feature/{issue_number}-{slug}
+
+    Steps:
+    1. Clone the repo and create the feature branch
+    2. Implement code changes following the blueprint exactly
+    3. Write unit tests (minimum 80% coverage for new code)
+    4. Write integration tests where applicable
+    5. Ensure ALL tests pass
+    6. Follow coding standards from standards/coding-standards.md
+    7. Create a PR linking to issue #{issue_number}
+    8. Log work details and token usage to the Omniscient DB
+
+    Use conventional commit messages: feat:, fix:, test:, docs:
+  expected_output: >
+    PR URL, summary of files changed, test results with coverage
+    percentage, and token usage report.
+  agent: developer
+  context:
+    - design_solution
+
+review_code:
+  description: >
+    Review the pull request at: {pr_url}
+
+    Review criteria:
+    1. Adherence to coding standards (standards/coding-standards.md)
+    2. Test coverage ≥ 80% for new code
+    3. No security vulnerabilities (SQL injection, XSS, secrets in code)
+    4. Code clarity, naming, and documentation
+    5. Correct linkage to issue #{issue_number}
+    6. No unnecessary complexity or dead code
+    7. Error handling is comprehensive
+
+    If approved: merge the PR and close the linked issue.
+    If changes needed: post specific, actionable inline comments.
+    Log quality metrics to the Omniscient DB either way.
+  expected_output: >
+    Review decision: APPROVE or REQUEST_CHANGES.
+    Detailed review comments for each file reviewed.
+    Quality metrics: review score (1-5), issues found, lines reviewed.
+  agent: code_reviewer
+  context:
+    - implement_code

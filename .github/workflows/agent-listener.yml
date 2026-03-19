@@ -1,0 +1,73 @@
+name: Agent Task Listener
+
+on:
+  repository_dispatch:
+    types: [agent-task]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  execute-task:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Execute Agent Task
+        env:
+          GITHUB_PAT: ${{ secrets.PRIMIS_GITHUB_PAT }}
+          OPENAI_API_BASE: ${{ secrets.OPENAI_API_BASE }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CREWAI_TELEMETRY_OPT_OUT: "true"
+        run: |
+          echo "🤖 Executing task for issue #${{ github.event.client_payload.issue_number }}"
+          echo "   Repo: ${{ github.event.client_payload.repo }}"
+          echo "   Title: ${{ github.event.client_payload.issue_title }}"
+          
+          uv run primis task \
+            --repo "${{ github.event.client_payload.repo }}" \
+            --issue "${{ github.event.client_payload.issue_number }}"
+
+      - name: Post Completion Comment
+        if: success()
+        uses: peter-evans/create-or-update-comment@v4
+        with:
+          token: ${{ secrets.PRIMIS_GITHUB_PAT }}
+          repository: ${{ github.event.client_payload.repo }}
+          issue-number: ${{ github.event.client_payload.issue_number }}
+          body: |
+            ✅ **Task Completed by CrewAI Agent**
+            
+            The development crew has finished working on this task.
+            Check the linked PR for the implementation.
+            
+            - **Workflow run**: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      - name: Post Failure Comment
+        if: failure()
+        uses: peter-evans/create-or-update-comment@v4
+        with:
+          token: ${{ secrets.PRIMIS_GITHUB_PAT }}
+          repository: ${{ github.event.client_payload.repo }}
+          issue-number: ${{ github.event.client_payload.issue_number }}
+          body: |
+            ❌ **Agent Task Failed**
+            
+            The development crew encountered an error on this task.
+            
+            - **Workflow run**: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            - **Status**: Needs human review
